@@ -1,0 +1,435 @@
+# 公司清單。每家公司的來源依序嘗試，第一個找到文件的即採用；要新增或修正網址只需改這個檔案。
+#   twse  證交所電子書（stock = 股票代號）      q4   Q4 Inc. 平台的 JSON feed（host）
+#   edgar 美國 SEC（cik）                       web  公司官網（url，可含 {year}／{minguo}）
+
+# ── 美股／在美掛牌 ──
+
+[[company]]
+name = "NXP"
+label = "恩智浦"
+sources = [
+  { type = "edgar", cik = 1413447 },
+  { type = "web", url = "https://investors.nxp.com/financial-information/financial-information-0" },
+]
+
+[[company]]
+name = "Qualcomm"
+label = "高通"
+sources = [
+  { type = "q4", host = "investor.qualcomm.com" },
+  { type = "edgar", cik = 804328 },
+  { type = "web", url = "https://investor.qualcomm.com/financial-information/historical-financial-results" },
+]
+
+[[company]]
+name = "AMD"
+label = "超微"
+sources = [
+  { type = "web", url = "https://ir.amd.com/financial-information/financial-results" },
+  { type = "edgar", cik = 2488 },
+]
+
+[[company]]
+name = "Intel"
+label = "英特爾"
+sources = [
+  { type = "web", url = "https://www.intc.com/financial-info/financial-results" },
+  { type = "edgar", cik = 50863 },
+]
+
+[[company]]
+name = "Nvidia"
+label = "輝達"
+sources = [
+  { type = "q4", host = "investor.nvidia.com" },
+  { type = "edgar", cik = 1045810 },
+  { type = "web", url = "https://investor.nvidia.com/financial-info/financial-reports/default.aspx" },
+]
+
+[[company]]
+name = "Micron"
+label = "美光"
+sources = [
+  { type = "q4", host = "investors.micron.com" },
+  { type = "edgar", cik = 723125 },
+  { type = "web", url = "https://investors.micron.com/quarterly-results" },
+]
+
+[[company]]
+name = "Broadcom"
+label = "博通"
+sources = [
+  { type = "edgar", cik = 1730168 },
+  { type = "web", url = "https://investors.broadcom.com/financial-information/quarterly-results" },
+]
+
+[[company]]
+name = "TI"
+label = "德州儀器"
+sources = [
+  { type = "edgar", cik = 97476 },
+  { type = "web", url = "https://investor.ti.com/financial-information/earnings-annual-reports" },
+]
+
+[[company]]
+name = "ST Micro"
+label = "意法半導體"
+sources = [
+  { type = "edgar", cik = 932787 },
+  { type = "web", url = "https://investors.st.com/financial-information/quarterly-results" },
+]
+
+[[company]]
+name = "ADI"
+label = "亞德諾"
+sources = [
+  { type = "edgar", cik = 6281 },
+  { type = "web", url = "https://investor.analog.com/financial-info/quarterly-results" },
+]
+
+[[company]]
+name = "Onsemi"
+label = "安森美"
+sources = [
+  { type = "edgar", cik = 1097864 },
+  { type = "web", url = "https://investor.onsemi.com/financials" },
+]
+
+[[company]]
+name = "Vishay"
+label = "威世"
+sources = [
+  { type = "edgar", cik = 103730 },
+  { type = "web", url = "https://ir.vishay.com/financial-information/quarterly-results" },
+]
+
+[[company]]
+name = "Marvell"
+label = "邁威爾"
+sources = [
+  { type = "web", url = "https://investor.marvell.com/financial-information/financial-results" },
+  { type = "edgar", cik = 1835632 },
+]
+
+[[company]]
+name = "Skyworks"
+label = "思佳訊"
+sources = [
+  { type = "edgar", cik = 4127 },
+  { type = "web", url = "https://investors.skyworksinc.com/annual-reports-and-proxies" },
+]
+
+[[company]]
+name = "Qorvo"
+label = "威訊"
+sources = [
+  { type = "edgar", cik = 1604778 },
+  { type = "web", url = "https://ir.qorvo.com/press-releases" },
+]
+
+[[company]]
+name = "Diodes"
+label = "達爾"
+sources = [
+  { type = "edgar", cik = 29002 },
+  { type = "web", url = "https://investor.diodes.com/financial-performance-1" },
+]
+
+[[company]]
+name = "MPS"
+label = "芯源"
+sources = [
+  { type = "edgar", cik = 1280452 },
+  { type = "web", url = "https://www.monolithicpower.com/en/about-mps/investor-relations/press-releases.html" },
+]
+
+[[company]]
+name = "AOS"
+label = "萬國半導體"
+sources = [
+  { type = "q4", host = "investor.aosmd.com" },
+  { type = "edgar", cik = 1387467 },
+  { type = "web", url = "https://investor.aosmd.com/financial-information/annual-reports-and-proxy/default.aspx" },
+]
+
+[[company]]
+name = "Benchmark"
+sources = [
+  { type = "q4", host = "ir.bench.com" },
+  { type = "edgar", cik = 863436 },
+  { type = "web", url = "https://ir.bench.com/financials/quarterly-results/default.aspx" },
+]
+
+[[company]]
+name = "Celestica"
+label = "天弘"
+sources = [
+  { type = "edgar", cik = 1030894 },
+  { type = "web", url = "https://corporate.celestica.com/quarterly-results" },
+]
+
+[[company]]
+name = "Flex"
+label = "偉創力"
+sources = [
+  { type = "q4", host = "investors.flex.com" },
+  { type = "edgar", cik = 866374 },
+  { type = "web", url = "https://investors.flex.com/financials/quarterly-results/default.aspx" },
+]
+
+[[company]]
+name = "Jabil"
+label = "捷普"
+sources = [
+  { type = "q4", host = "investors.jabil.com" },
+  { type = "edgar", cik = 898293 },
+  { type = "web", url = "https://investors.jabil.com/financials/quarterly-results/default.aspx" },
+]
+
+[[company]]
+name = "Plexus"
+sources = [
+  { type = "q4", host = "investor.plexus.com" },
+  { type = "edgar", cik = 785786 },
+  { type = "web", url = "https://investor.plexus.com/financials/quarterly-results/default.aspx" },
+]
+
+[[company]]
+name = "Sanmina"
+label = "新美亞"
+sources = [
+  { type = "q4", host = "ir.sanmina.com" },
+  { type = "edgar", cik = 897723 },
+  { type = "web", url = "https://ir.sanmina.com/financials/quarterly-results/default.aspx" },
+]
+
+# ── 台灣 ──
+
+[[company]]
+name = "HonHai"
+label = "鴻海"
+minguo = true
+sources = [
+  { type = "twse", stock = "2317" },
+  { type = "web", url = "https://www.foxconn.com/zh-tw/investor-relations/financial-information/reports?category=quarterly" },
+]
+
+[[company]]
+name = "Liteon"
+label = "光寶科"
+minguo = true
+sources = [
+  { type = "twse", stock = "2301" },
+  { type = "web", url = "https://www.liteon.com/zh-tw/download/quarterly-reports/index/{year}" },
+]
+
+[[company]]
+name = "Compal"
+label = "仁寶"
+minguo = true
+sources = [
+  { type = "twse", stock = "2324" },
+  { type = "web", url = "https://www.compal.com/investor-relations/financial-release/" },
+]
+
+[[company]]
+name = "Pegatron"
+label = "和碩"
+minguo = true
+sources = [
+  { type = "twse", stock = "4938" },
+  { type = "web", url = "https://www.pegatroncorp.com/investorRelation/downloadLibrary/type/financial_information/year/all" },
+]
+
+[[company]]
+name = "Wistron"
+label = "緯創"
+minguo = true
+sources = [
+  { type = "twse", stock = "3231" },
+  { type = "web", url = "https://www.wistron.com/ch/Investors/Financials/FinancialReports" },
+]
+
+[[company]]
+name = "Quanta"
+label = "廣達"
+minguo = true
+sources = [
+  { type = "twse", stock = "2382" },
+  { type = "web", url = "https://www.quantatw.com/Quanta/chinese/investment/financials_qr3.aspx" },
+]
+
+[[company]]
+name = "Wiwynn"
+label = "緯穎"
+minguo = true
+sources = [
+  { type = "twse", stock = "6669" },
+  { type = "web", url = "https://www.wiwynn.com/zh/investors" },
+]
+
+[[company]]
+name = "Delta"
+label = "台達電"
+minguo = true
+sources = [
+  { type = "twse", stock = "2308" },
+  { type = "web", url = "https://www.deltaww.com/en-US/investors/financials" },
+]
+
+[[company]]
+name = "Chicony"
+label = "群光"
+minguo = true
+sources = [
+  { type = "twse", stock = "2385" },
+  { type = "web", url = "https://www.chicony.com/chicony/en/investors/investors/QuarterlyPresentations" },
+]
+
+[[company]]
+name = "AcBel"
+label = "康舒"
+minguo = true
+sources = [
+  { type = "twse", stock = "6282" },
+  { type = "web", url = "https://www.acbel.com/tw/company/investor-relations/financial-reports/{year}" },
+]
+
+[[company]]
+name = "MSI"
+label = "微星"
+minguo = true
+sources = [
+  { type = "twse", stock = "2377" },
+  { type = "web", url = "https://www.msi.com/about/investor/financialInformation" },
+]
+
+[[company]]
+name = "Giga-Byte"
+label = "技嘉"
+minguo = true
+sources = [
+  { type = "twse", stock = "2376" },
+  { type = "web", url = "https://www.gigabyte.com/FileUpload/TW/SiteMap/134/index.html" },
+]
+
+[[company]]
+name = "Asus"
+label = "華碩"
+minguo = true
+sources = [
+  { type = "twse", stock = "2357" },
+  { type = "web", url = "https://www.asus.com/tw/pages/investor/" },
+]
+
+[[company]]
+name = "Acer"
+label = "宏碁"
+minguo = true
+sources = [
+  { type = "twse", stock = "2353" },
+  { type = "web", url = "https://www.acer.com/corporate/zh/investor-relations/financials/annual-reports" },
+]
+
+[[company]]
+name = "Inventec"
+label = "英業達"
+minguo = true
+sources = [
+  { type = "twse", stock = "2356" },
+  { type = "web", url = "https://www.inventec.com/tw/finance-2" },
+]
+
+[[company]]
+name = "Winbond"
+label = "華邦電"
+minguo = true
+sources = [
+  { type = "twse", stock = "2344" },
+  { type = "web", url = "https://www.winbond.com/hq/about-winbond/investor/financial-information/financial-reports/?__locale=zh_TW" },
+]
+
+[[company]]
+name = "Nanya"
+label = "南亞科"
+minguo = true
+sources = [
+  { type = "twse", stock = "2408" },
+  { type = "web", url = "https://www.nanya.com/tw/IR/39" },
+]
+
+[[company]]
+name = "Realtek"
+label = "瑞昱"
+minguo = true
+sources = [
+  { type = "twse", stock = "2379" },
+  { type = "web", url = "https://www.realtek.com/InvestorRelations/FinancialStatements?menu_id=461&lang=zh-TW" },
+]
+
+[[company]]
+name = "Mediatek"
+label = "聯發科"
+minguo = true
+sources = [
+  { type = "twse", stock = "2454" },
+  { type = "web", url = "https://www.mediatek.com/zh-tw/investor-relations/financial-information" },
+]
+
+# ── 其他地區 ──
+
+[[company]]
+name = "SK hynix"
+label = "海力士"
+sources = [
+  { type = "web", url = "https://www.skhynix.com/ir/UI-FR-IR12_T4" },
+]
+
+[[company]]
+name = "Samsung"
+label = "三星"
+sources = [
+  { type = "web", url = "https://www.samsung.com/global/ir/financial-information/audited-financial-statements/" },
+]
+
+[[company]]
+name = "Kioxia"
+label = "鎧俠"
+sources = [
+  { type = "web", url = "https://www.kioxia-holdings.com/en-jp/ir/library/securities.html" },
+]
+
+[[company]]
+name = "Infineon"
+label = "英飛凌"
+sources = [
+  { type = "web", url = "https://www.infineon.com/about/investor/reports-presentations/financial-results" },
+]
+
+[[company]]
+name = "Renesas"
+label = "瑞薩"
+sources = [
+  { type = "web", url = "https://www.renesas.com/en/about/investor-relations/presentations/{year}", link_pattern = "/en/document/" },
+]
+
+[[company]]
+name = "Toshiba"
+label = "東芝"
+sources = [
+  { type = "web", url = "https://www.global.toshiba/ww/ir/corporate/finance/er/er-list.html" },
+]
+
+[[company]]
+name = "Ams-Osram"
+label = "艾邁斯歐司朗"
+sources = [
+  { type = "web", url = "https://ams-osram.com/about-us/investor-relations/financial-results-and-reports" },
+]
+
+[[company]]
+name = "Rohm"
+label = "羅姆"
+sources = [
+  { type = "web", url = "https://www.rohm.com/ir/library/financial-report/" },
+]
