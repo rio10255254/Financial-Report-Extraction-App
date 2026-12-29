@@ -144,7 +144,7 @@ def test_remove_company_asks_first(page):
     page.wait_for_selector("#name-Beta", state="detached")
 
 
-@pytest.mark.parametrize("width", [380, 720, 1000, 1240, 1900])
+@pytest.mark.parametrize("width", [380, 720, 920, 1000, 1240, 1900])
 def test_nothing_overflows_or_overlaps(page, width):
     page.set_viewport_size({"width": width, "height": 800})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -154,6 +154,10 @@ def test_nothing_overflows_or_overlaps(page, width):
         || r.lastChild.getBoundingClientRect().right > innerWidth + 1).length"""
     )
     assert overlaps == 0
+    page.click("#name-HonHai")  # 明細開啟後清單變窄，也不該出現橫向捲動
+    assert page.locator("#list").evaluate("e => e.scrollWidth <= e.clientWidth")
+    gap = "e => e.clientWidth - e.querySelector('.row').lastChild.previousSibling.getBoundingClientRect().right"
+    assert abs(page.locator("#list").evaluate(gap)) < 2  # 表格要填滿，不留空白欄
 
 
 def test_report_groups_problems_with_next_step(page):

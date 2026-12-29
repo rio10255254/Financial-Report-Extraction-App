@@ -221,7 +221,8 @@ function regionNode(region, rows) {
       "aria-label": `選取${region}全部公司`, id: `region-${region}`,
       onchange: (e) => pick(names, e.target.checked),
     })),
-    h("th", { colspan: 7, scope: "rowgroup" }, region, h("span", {}, `${rows.length} 家`)), h("td", { className: "t" }));
+    h("th", { colspan: 5, scope: "rowgroup" }, region, h("span", {}, `${rows.length} 家`)),
+    h("td", { className: "n" }), h("td"), h("td", { className: "t" }));
 }
 
 /** 按住 Shift 可一次勾選一段。 */
