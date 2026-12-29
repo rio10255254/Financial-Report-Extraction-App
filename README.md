@@ -83,4 +83,4 @@ pytest
 ruff check fre tests
 ```
 
-測試使用本機伺服器，不連外部網站。
+測試使用本機伺服器，不連外部網站。`tests/test_ui.py` 會用瀏覽器操作介面，沒有瀏覽器時自動略過。

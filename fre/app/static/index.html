@@ -16,9 +16,11 @@
     <button id="yearNext" aria-label="後一年">›</button>
   </div>
   <div class="grow"></div>
+  <div class="tools">
   <button id="openRoot">開啟資料夾</button>
   <button id="openAdd">加入公司</button>
   <button id="openSettings">設定</button>
+  </div>
 </header>
 
 <div id="offline" class="notice bad" role="alert" hidden>
@@ -26,9 +28,9 @@
 </div>
 <form id="contact" class="notice" hidden>
   <p><strong id="contactCount"></strong>主要靠美國證管會（SEC）下載，SEC 要求提供聯絡信箱。信箱只會送給 sec.gov。</p>
-  <input id="contactEmail" type="email" required placeholder="you@example.com" aria-label="聯絡信箱" autocomplete="email">
+  <span class="joined"><input id="contactEmail" type="email" required placeholder="you@example.com" aria-label="聯絡信箱" autocomplete="email">
   <button class="primary">儲存</button>
-  <button type="button" id="contactLater">稍後再說</button>
+  <button type="button" id="contactLater">稍後再說</button></span>
 </form>
 
 <section class="bar" aria-label="篩選與下載">
@@ -37,6 +39,7 @@
   <div class="grow"></div>
   <div id="idle" class="actions">
     <label class="check"><input type="checkbox" id="continuous"><span id="continuousText"></span></label>
+    <button id="clear" hidden>取消選取</button>
     <button id="start" class="primary"></button>
   </div>
   <div id="running" class="actions" hidden>
@@ -51,17 +54,24 @@
     <table>
       <thead><tr>
         <th class="pick"><input type="checkbox" id="pickAll" aria-label="選取顯示的所有公司"></th>
-        <th>公司</th><th class="q">Q1</th><th class="q">Q2</th><th class="q">Q3</th><th class="q">全年</th>
+        <th class="c">公司</th><th class="q">Q1</th><th class="q">Q2</th><th class="q">Q3</th><th class="q">全年</th>
         <th class="n">檔案</th><th class="s">狀態</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <p id="empty" class="empty" hidden></p>
   </div>
+  <div id="scrim" hidden></div>
   <aside id="detail" aria-label="公司明細" hidden></aside>
 </main>
 
-<div id="toast" role="status" aria-live="polite"></div>
+<div id="toast" role="status" aria-live="polite" popover="manual"></div>
+
+<dialog id="removeDialog" aria-labelledby="removeTitle">
+  <h2 id="removeTitle"></h2>
+  <p>只會從清單移除，已下載的檔案會保留。</p>
+  <footer><button type="button" data-close>取消</button><button type="button" id="removeYes" class="primary">移除</button></footer>
+</dialog>
 
 <dialog id="addDialog" aria-labelledby="addTitle">
   <form id="addForm">

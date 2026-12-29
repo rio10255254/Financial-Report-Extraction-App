@@ -82,7 +82,7 @@ class Library:
             "file": path.name,
             "title": doc.title,
             "year": year,
-            "period": period_of(doc.title, doc.filename or "", url_filename(doc.url), *doc.contexts[:2]),
+            "period": period_of(doc.title, doc.filename or "", url_filename(doc.url), path.name, *doc.contexts[:2]),
             "source": source,
             "saved": datetime.now().isoformat(timespec="seconds"),
         }
