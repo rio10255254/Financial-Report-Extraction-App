@@ -12,10 +12,9 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
-from ..browser import BrowserUnavailable
 from ..html import Page, PageLink, parse
 from ..matching import MINGUO_OFFSET, is_report, matches_year, years_in
-from ..models import Document, SourceError
+from ..models import Document, Reason, SourceError
 
 MAX_YEAR_PAGES = 12
 MAX_EXPLORE_PAGES = 8
@@ -51,7 +50,7 @@ class _Crawler:
         if "html" not in content_type:
             raise SourceError(f"{url} 不是網頁")
         if _is_challenge(response.text, response.url):
-            raise SourceError(f"{urlsplit(url).hostname} 要求人機驗證")
+            raise SourceError(f"{urlsplit(url).hostname} 要求人機驗證", Reason.BLOCKED)
         self.visited.add(response.url)
         return parse(response.content, response.url, self.pattern)
 
@@ -108,7 +107,7 @@ def _dedupe(documents: list[Document]) -> list[Document]:
 def discover(ctx, *, url: str, link_pattern: str | None = None, render: str = "auto") -> list[Document]:
     url = url.replace("{year}", str(ctx.year)).replace("{minguo}", str(ctx.year - MINGUO_OFFSET))
     crawler = _Crawler(ctx, link_pattern)
-    problems: list[str] = []
+    problems: list[SourceError] = []
     page: Page | None = None
     dated = str(ctx.year) in url  # 網址已指定年份時，頁面上未標年份的文件即屬於該年
 
@@ -121,7 +120,7 @@ def discover(ctx, *, url: str, link_pattern: str | None = None, render: str = "a
             if found:
                 return _dedupe(found)
         except SourceError as exc:
-            problems.append(str(exc))
+            problems.append(exc)
 
     if render != "never" and ctx.settings.browser != "never":
         ctx.log("靜態頁面找不到，改用瀏覽器")
@@ -129,7 +128,7 @@ def discover(ctx, *, url: str, link_pattern: str | None = None, render: str = "a
             rendered = ctx.browsers.render(url, ctx.year, ctx.control, ctx.log)
             found = []
             if any(_is_challenge(s.html, s.url) for s in rendered[:1]):
-                raise SourceError(f"{urlsplit(url).hostname} 要求人機驗證")
+                raise SourceError(f"{urlsplit(url).hostname} 要求人機驗證", Reason.BLOCKED)
             for snapshot in rendered:
                 candidate = parse(snapshot.html, snapshot.url, link_pattern)
                 found += crawler.matching(candidate, default=dated or snapshot.year_selected)
@@ -140,8 +139,8 @@ def discover(ctx, *, url: str, link_pattern: str | None = None, render: str = "a
                 found, _ = crawler.follow(crawler.year_links(page, url), MAX_YEAR_PAGES, default=True)
                 if found:
                     return _dedupe(found)
-        except (SourceError, BrowserUnavailable) as exc:
-            problems.append(str(exc))
+        except SourceError as exc:
+            problems.append(exc)
 
     if page is not None:
         found, pages = crawler.follow(crawler.explore_links(page, url), MAX_EXPLORE_PAGES)
@@ -152,5 +151,6 @@ def discover(ctx, *, url: str, link_pattern: str | None = None, render: str = "a
         if found:
             return _dedupe(found)
     if problems:
-        raise SourceError("；".join(dict.fromkeys(problems)))
+        blocked = next((p.reason for p in problems if p.reason is Reason.BLOCKED), problems[0].reason)
+        raise SourceError("；".join(dict.fromkeys(map(str, problems))), blocked)
     return []

@@ -6,7 +6,7 @@ SEC 規定自動化程式在 User-Agent 提供聯絡信箱，否則會拒絕下�
 
 from __future__ import annotations
 
-from ..models import Document, SourceError
+from ..models import Document, Reason, SourceError
 
 FORMS = {"10-K", "10-Q", "20-F", "40-F", "10-K/A", "10-Q/A", "20-F/A", "40-F/A"}
 API = "https://data.sec.gov/submissions/"
@@ -27,7 +27,7 @@ def _select(table: dict, cik: int, year: int) -> list[Document]:
 
 def discover(ctx, *, cik: int) -> list[Document]:
     if "@" not in ctx.settings.sec_contact:
-        raise SourceError("未設定 SEC 聯絡信箱，略過 EDGAR（可在「設定」填寫）")
+        raise SourceError("未設定 SEC 聯絡信箱，略過 EDGAR", Reason.CONTACT)
     response = ctx.http.get(f"{API}CIK{cik:010d}.json")
     try:
         filings = response.json()["filings"]

@@ -12,7 +12,6 @@ dependencies = [
   "requests>=2.31",
   "beautifulsoup4>=4.12",
   "playwright>=1.45",
-  "ttkbootstrap>=1.10",
 ]
 
 [project.optional-dependencies]
@@ -21,11 +20,15 @@ dev = ["pytest>=8", "ruff>=0.6"]
 [project.scripts]
 fre = "fre.cli:main"
 
+[project.gui-scripts]
+fre-app = "fre.app.main:main"
+
 [tool.setuptools]
-packages = ["fre", "fre.sources"]
+packages = ["fre", "fre.sources", "fre.app", "fre.app.static"]
 
 [tool.setuptools.package-data]
 fre = ["companies.toml"]
+"fre.app.static" = ["*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "fre.__version__" }

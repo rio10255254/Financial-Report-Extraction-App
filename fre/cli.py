@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(f"自訂清單中沒有 {args.name}")
             print(f"已移除 {args.name}")
         else:
-            from .gui import main as gui_main
+            from .app.main import main as gui_main
 
             gui_main()
     except ValueError as exc:

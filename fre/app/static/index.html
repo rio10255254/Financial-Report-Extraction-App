@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>財報擷取系統</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top">
+  <h1>財報擷取</h1>
+  <div class="year" role="group" aria-label="年份">
+    <button id="yearPrev" aria-label="前一年">‹</button>
+    <select id="year" aria-label="選擇年份"></select>
+    <button id="yearNext" aria-label="後一年">›</button>
+  </div>
+  <div class="grow"></div>
+  <button id="openRoot">開啟資料夾</button>
+  <button id="openAdd">加入公司</button>
+  <button id="openSettings">設定</button>
+</header>
+
+<div id="offline" class="notice bad" role="alert" hidden>
+  <p>程式已關閉或連線中斷。請重新開啟程式。</p>
+</div>
+<form id="contact" class="notice" hidden>
+  <p><strong id="contactCount"></strong>主要靠美國證管會（SEC）下載，SEC 要求提供聯絡信箱。信箱只會送給 sec.gov。</p>
+  <input id="contactEmail" type="email" required placeholder="you@example.com" aria-label="聯絡信箱" autocomplete="email">
+  <button class="primary">儲存</button>
+  <button type="button" id="contactLater">稍後再說</button>
+</form>
+
+<section class="bar" aria-label="篩選與下載">
+  <div id="filters" class="filters" role="group" aria-label="篩選"></div>
+  <input id="search" type="search" placeholder="搜尋公司（按 / ）" aria-label="搜尋公司">
+  <div class="grow"></div>
+  <div id="idle" class="actions">
+    <label class="check"><input type="checkbox" id="continuous"><span id="continuousText"></span></label>
+    <button id="start" class="primary"></button>
+  </div>
+  <div id="running" class="actions" hidden>
+    <div class="progress"><span id="runText" aria-live="polite"></span><progress id="runBar" max="1" value="0" aria-label="下載進度"></progress></div>
+    <button id="pause">暫停</button>
+    <button id="stop">停止</button>
+  </div>
+</section>
+
+<main>
+  <div class="list" id="list">
+    <table>
+      <thead><tr>
+        <th class="pick"><input type="checkbox" id="pickAll" aria-label="選取顯示的所有公司"></th>
+        <th>公司</th><th class="q">Q1</th><th class="q">Q2</th><th class="q">Q3</th><th class="q">全年</th>
+        <th class="n">檔案</th><th class="s">狀態</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p id="empty" class="empty" hidden></p>
+  </div>
+  <aside id="detail" aria-label="公司明細" hidden></aside>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="addDialog" aria-labelledby="addTitle">
+  <form id="addForm">
+    <h2 id="addTitle">加入公司</h2>
+    <label>公司名稱<input id="addName" required maxlength="60" autocomplete="off"></label>
+    <label>財報網頁<input id="addUrl" type="url" required placeholder="https://" autocomplete="off">
+      <small>貼上該公司「投資人關係」或「財務報告」頁面的網址。</small></label>
+    <div id="addResult" class="result" role="status" hidden></div>
+    <footer>
+      <button type="button" data-close>取消</button>
+      <button type="button" id="addAnyway" hidden>仍要加入</button>
+      <button id="addSubmit" class="primary">測試並加入</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="settingsDialog" aria-labelledby="setTitle">
+  <form id="settingsForm">
+    <h2 id="setTitle">設定</h2>
+    <label>存檔資料夾
+      <span class="joined"><input id="save_dir" required autocomplete="off"><button type="button" id="pickFolder">瀏覽</button></span>
+      <small>更改後，舊資料夾裡的檔案不會移動。</small></label>
+    <label>SEC 聯絡信箱<input id="sec_contact" type="email" autocomplete="email" placeholder="you@example.com">
+      <small>下載美國證管會文件時必填，只會送給 sec.gov。</small></label>
+    <div class="pair">
+      <label>同時處理公司數<input id="workers" type="number" min="1" max="8" required></label>
+      <label>自動檢查間隔（小時）<input id="interval_hours" type="number" min="0.5" max="720" step="0.5" required></label>
+    </div>
+    <label class="check"><input type="checkbox" id="reports_only"><span>只下載財報<small>關閉後，同年份的所有 PDF 都會下載。</small></span></label>
+    <label class="check"><input type="checkbox" id="all_sources"><span>每個來源都下載<small>較完整，但會有重複內容。</small></span></label>
+    <label class="check"><input type="checkbox" id="use_browser"><span>必要時用瀏覽器讀取網頁<small>部分公司的財報頁需要。</small></span></label>
+    <label>外觀<select id="theme"><option value="auto">跟隨系統</option><option value="light">淺色</option><option value="dark">深色</option></select></label>
+    <p id="settingsError" class="error" role="alert" hidden></p>
+    <footer>
+      <span class="about"><span id="version"></span><a id="release" target="_blank" rel="noreferrer" hidden></a><button type="button" class="link" id="saveLog">匯出紀錄</button><a id="feedback" target="_blank" rel="noreferrer">意見反映</a></span>
+      <button type="button" data-close>取消</button>
+      <button class="primary">儲存</button>
+    </footer>
+  </form>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>

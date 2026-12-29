@@ -8,14 +8,14 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
 from bs4 import BeautifulSoup
 
 from ..matching import MINGUO_OFFSET
-from ..models import Document, SourceError
+from ..models import Document, Reason, SourceError
 
 ENDPOINT = "https://doc.twse.com.tw/server-java/t57sb01"
 
 
 def _decode(content: bytes) -> str:
     if b"FOR SECURITY REASONS" in content:
-        raise SourceError("證交所暫時拒絕存取（查詢過於頻繁或 IP 受限），請稍後再試")
+        raise SourceError("證交所暫時拒絕存取（查詢過於頻繁或 IP 受限），請稍後再試", Reason.BLOCKED)
     return content.decode("big5", "replace")
 
 

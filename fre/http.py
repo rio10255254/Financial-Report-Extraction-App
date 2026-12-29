@@ -14,7 +14,7 @@ from urllib3.util.retry import Retry
 
 from . import __version__
 from .control import Control
-from .models import NotAReport, SourceError
+from .models import NotAReport, Reason, SourceError
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
@@ -77,11 +77,12 @@ class Http:
                 method, url, headers=self._headers(host, referer), timeout=TIMEOUT, **options
             )
         except requests.RequestException as exc:
-            raise SourceError(f"連線失敗 {host}：{type(exc).__name__}") from exc
+            raise SourceError(f"連線失敗 {host}：{type(exc).__name__}", Reason.NETWORK) from exc
         if not response.ok:
             response.close()
-            hint = "（網站拒絕存取）" if response.status_code in (401, 403) else ""
-            raise SourceError(f"{host} 回應 HTTP {response.status_code}{hint}")
+            if response.status_code in (401, 403):
+                raise SourceError(f"{host} 拒絕存取（HTTP {response.status_code}）", Reason.BLOCKED)
+            raise SourceError(f"{host} 回應 HTTP {response.status_code}")
         return response
 
     def download(self, response: requests.Response, target: Path, *, allow_html: bool = False) -> None:

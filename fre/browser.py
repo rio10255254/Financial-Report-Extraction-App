@@ -14,14 +14,15 @@ from dataclasses import dataclass
 
 from .control import Control
 from .matching import MINGUO_OFFSET, years_in
+from .models import Reason, SourceError
 
 PAGE_TIMEOUT = 40_000
 MAX_CLICKS = 15
 _LOAD_MORE = re.compile(r"^\s*(?:load|show|view|see) more|^\s*(?:載入|顯示|看|查看)更多|^\s*更多\s*$", re.I)
 
 
-class BrowserUnavailable(Exception):
-    pass
+class BrowserUnavailable(SourceError):
+    """沒有瀏覽器可用，或網站拒絕瀏覽器。"""
 
 
 @dataclass(frozen=True)
@@ -84,7 +85,7 @@ class _Renderer:
         response = self.page.goto(url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT)
         self._settle()
         if response is not None and response.status in (401, 403):
-            raise BrowserUnavailable(f"網站拒絕瀏覽器存取（HTTP {response.status}）")
+            raise BrowserUnavailable(f"網站拒絕瀏覽器存取（HTTP {response.status}）", Reason.BLOCKED)
         self._expand()
         self._capture(False)
         self._select_year()

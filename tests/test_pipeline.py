@@ -10,8 +10,9 @@ from fre import http as fre_http
 from fre import runner
 from fre.config import Settings
 from fre.control import Control
+from fre.library import Library, document_key
 from fre.models import Company, Document, EventKind, SourceError, Status
-from fre.pipeline import Library, build_filename, document_key
+from fre.pipeline import build_filename
 from fre.sources import edgar, q4, twse
 
 PDF = b"%PDF-1.7\n" + b"x" * 3000
@@ -124,7 +125,7 @@ def test_html_error_page_is_not_saved_as_pdf(site, tmp_path):
     site.html("/2024-10K.pdf", "<html>login</html>")
     result = execute(tmp_path, web("A", site.url + "/ir"))["A"]
     assert result.status is Status.FAILED
-    assert [p.name for p in (tmp_path / "out/A").iterdir()] == []
+    assert [p.name for p in (tmp_path / "out/A").glob("*")] == []
 
 
 def test_one_broken_company_does_not_affect_others(site, tmp_path):
@@ -199,7 +200,7 @@ def test_same_name_from_different_urls_does_not_overwrite(tmp_path):
     a, b = Document("https://x.com/a/r.pdf"), Document("https://x.com/b/r.pdf")
     first = library.reserve(a, "r.pdf")
     first.write_bytes(PDF)
-    library.record(a, first)
+    library.record(a, first, 2024, "web")
     assert library.reserve(b, "r.pdf") != first
     assert library.reserve(a, "r.pdf") == first
 

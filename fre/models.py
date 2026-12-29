@@ -35,6 +35,16 @@ class Status(StrEnum):
     CANCELLED = "已停止"
 
 
+class Reason(StrEnum):
+    """來源失敗的原因，介面據此告訴使用者下一步能做什麼。"""
+
+    BLOCKED = "blocked"
+    CONTACT = "contact"
+    NETWORK = "network"
+    EMPTY = "empty"
+    OTHER = "other"
+
+
 @dataclass
 class CompanyResult:
     company: str
@@ -44,6 +54,7 @@ class CompanyResult:
     existing: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    reasons: list[Reason] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -68,6 +79,10 @@ class Event:
 
 class SourceError(Exception):
     """來源無法使用（被阻擋、格式改變、缺少設定），應改試下一個來源。"""
+
+    def __init__(self, message: str, reason: Reason = Reason.OTHER) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 class NotAReport(SourceError):

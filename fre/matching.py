@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import unquote, unquote_plus, urlsplit
 
 from .models import Document
@@ -101,6 +101,58 @@ def matches_year(doc: Document, year: int, *, bare_minguo: bool = False, default
         if years:
             return year in years
     return default
+
+
+# ── 季別 ──
+
+_ORDINALS = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4}
+_CHINESE = {"一": 1, "二": 2, "三": 3, "四": 4}
+_QUARTERS = [
+    re.compile(r"(?<![A-Z\d])Q([1-4])(?=\d\d(?!\d))", _I),  # Q124；年份是否合理另行檢查
+    re.compile(r"(?<![A-Z])Q([1-4])(?!\d{1,3}(?!\d))", _I),
+    re.compile(r"(?<!\d)([1-4])Q(?![A-Z])", _I),
+    re.compile(r"\b(first|second|third|fourth|1st|2nd|3rd|4th) quarter", _I),
+    re.compile(r"quarter ?0?([1-4])(?!\d)", _I),
+    re.compile(r"第? ?([一二三四1-4]) ?季"),
+    re.compile(r"([1-4]) ?분기"),
+    re.compile(r"(?<!\d)20\d\d0([1-4]) \d{4} A", _I),  # 證交所檔名 202401_2317_AI1
+]
+_HALF = re.compile(r"half[ -]year|semi ?annual|半年|반기|(?<![A-Z\d])(?:H1|1H)(?![A-Z\d])", _I)
+_FULL_YEAR = re.compile(
+    r"annual|audit.{0,12}report (?:non )?consolidated|full year|year ended|10 ?-?K\b|20 ?-?F\b|40 ?-?F\b|年報|年度|全年|個體",
+    _I,
+)
+_FILING = re.compile(r"10 ?-?Q\D{0,6}(20\d\d) (\d\d) (\d\d)", _I)
+
+
+def _period(text: str) -> int | None:
+    text = _words(text)
+    if filing := _FILING.search(text):
+        try:  # 會計年度不一定從一月開始，以季中所在的季別為準
+            middle = date(*(int(g) for g in filing.groups())) - timedelta(days=45)
+        except ValueError:
+            return None
+        return (middle.month + 2) // 3
+    found = set()
+    for index, pattern in enumerate(_QUARTERS):
+        for match in pattern.finditer(text):
+            if index == 0 and 2000 + int(text[match.end() : match.end() + 2]) > _max_year():
+                continue
+            value = match[1].lower()
+            found.add(_ORDINALS.get(value) or _CHINESE.get(value) or int(value))
+    if not found and (compact := _PERIOD_2_FALLBACK.search(text)):  # Q241
+        found.add(int(text[compact.end() - 1]))
+    if not found and _HALF.search(text):
+        return 2
+    if len(found) == 1:
+        return found.pop()
+    # 同時提到多季的是選單或比較表，不能用來判斷
+    return 4 if not found and _FULL_YEAR.search(text) else None
+
+
+def period_of(*texts: str) -> int | None:
+    """文件涵蓋的季別（1–3），4 代表第四季或全年；依序採用第一個有答案的線索。"""
+    return next((p for p in map(_period, texts) if p), None)
 
 
 # ── 文件種類 ──

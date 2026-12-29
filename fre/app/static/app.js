@@ -1,0 +1,458 @@
+"use strict";
+{
+const $ = (id) => document.getElementById(id);
+const token = location.hash.slice(1);
+const SLOTS = ["Q1", "Q2", "Q3", "全年"];
+const REGIONS = ["自訂", "台灣", "美股", "其他地區"];
+const SOURCES = { twse: "證交所", q4: "投資人關係平台", edgar: "美國 SEC", web: "公司官網" };
+const FILTERS = [["all", "全部"], ["gap", "有缺漏"], ["done", "齊全"], ["new", "未下載"]];
+
+const state = { rows: new Map(), run: null, settings: {}, year: 0, filter: "all", query: "", picked: new Set(), open: null, log: [] };
+
+/** 建立元素；文字一律走 textContent，外部來的標題與檔名不會被當成 HTML。 */
+function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === false) continue;
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key in node && key !== "colSpan") node[key] = value;
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  node.append(...children.filter((c) => c !== null && c !== undefined && c !== ""));
+  return node;
+}
+
+// ── 通訊 ──
+
+async function api(path, body) {
+  let response;
+  try {
+    response = await fetch(`/api/${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { "X-Token": token },
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    $("offline").hidden = false;
+    throw new Error("程式沒有回應，請重新開啟");
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "發生錯誤");
+  return data;
+}
+
+const guard = (action) => async (...args) => {
+  try { await action(...args); } catch (error) { toast(error.message); }
+};
+
+let toastTimer;
+function toast(text) {
+  $("toast").textContent = text;
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 4500);
+}
+
+let loading = 0;
+async function load(year = state.year) {
+  const ticket = ++loading;
+  const data = await api(`state?year=${year}`);
+  if (ticket !== loading) return; // 快速切換年份時，只採用最後一次
+  Object.assign(state, { year: data.year, settings: data.settings, run: data.run });
+  state.rows = new Map(data.rows.map((r) => [r.name, r]));
+  for (const name of state.picked) if (!state.rows.has(name)) state.picked.delete(name);
+  if (state.open && !state.rows.has(state.open)) state.open = null;
+  $("version").textContent = `版本 ${data.version}`;
+  showRelease(data.release);
+  const subject = encodeURIComponent(`財報擷取系統 ${data.version} 意見反映`);
+  $("feedback").href = `https://mail.google.com/mail/?view=cm&fs=1&to=rio91527@gmail.com&su=${subject}`;
+  if (data.settings.theme === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = data.settings.theme;
+  render();
+}
+
+function listen() {
+  const events = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
+  let dropped = false;
+  events.onopen = () => {
+    $("offline").hidden = true;
+    if (dropped) guard(() => load())(); // 斷線期間可能漏掉更新
+    dropped = false;
+  };
+  events.onerror = () => { dropped = true; $("offline").hidden = false; };
+  events.onmessage = ({ data }) => {
+    const event = JSON.parse(data);
+    if (event.kind === "rows" && event.year === state.year) {
+      for (const row of event.rows) state.rows.set(row.name, row);
+      schedule();
+    } else if (event.kind === "run") {
+      state.run = event.run;
+      schedule();
+    } else if (event.kind === "log" && event.name === state.open) {
+      state.log.push(event.line);
+      showLog();
+    } else if (event.kind === "done") {
+      toast(event.stopped ? "已停止" : event.files ? `完成，新增 ${event.files} 個檔案` : "完成，沒有新檔案");
+      guard(() => load())(); // 停止時尚在排隊的公司需要還原狀態
+    } else if (event.kind === "reload") {
+      guard(async () => { await load(); if (event.focus) openDetail(event.focus); })();
+    } else if (event.kind === "release") showRelease(event.release);
+  };
+}
+
+let scheduled = false;
+function schedule() {
+  if (scheduled) return;
+  scheduled = true;
+  setTimeout(() => { scheduled = false; render(); }, 60);
+}
+
+// ── 判讀 ──
+
+const missing = (row) => SLOTS.filter((_, i) => row.coverage[i] === "missing");
+function kind(row) {
+  if (!row.files.length && !row.last) return "new";
+  return missing(row).length || !row.files.length || row.last?.failed.length ? "gap" : "done";
+}
+
+function status(row) {
+  if (row.live === "working") return ["下載中…", "busy"];
+  if (row.live === "waiting") return ["排隊中", ""];
+  if (kind(row) === "new") return ["", ""];
+  if (kind(row) === "done") return ["齊全", ""];
+  if (!row.files.length || !missing(row).length) return [explain(row).short, "bad"];
+  return [`缺 ${missing(row).join("、")}`, "bad"];
+}
+
+function explain(row) {
+  const reasons = new Set(row.last?.reasons || []);
+  if (reasons.has("contact") && !state.settings.sec_contact)
+    return { short: "需要 SEC 信箱", text: "這家公司主要靠美國 SEC 下載，填寫聯絡信箱後再試一次。", contact: true };
+  if (row.last?.failed.length)
+    return { short: "部分下載失敗", text: `有 ${row.last.failed.length} 個檔案沒有下載成功，通常再試一次就可以。` };
+  if (reasons.has("blocked"))
+    return { short: "網站拒絕存取", text: "網站擋下了自動下載。可以晚點再試，或到官網手動下載。" };
+  if (reasons.has("network"))
+    return { short: "連不上網站", text: "請確認網路連線，再試一次。" };
+  if (!row.last)
+    return { short: "", text: "資料夾裡沒有這些季別的檔案，可以再試一次下載。" };
+  if (row.files.length)
+    return { short: "", text: "來源沒有提供這些季別，可能尚未公布，或這家公司不發布季報。" };
+  return { short: "找不到財報", text: `來源沒有 ${state.year} 年的財報，可能尚未公布，或官網改版了。` };
+}
+
+function visible() {
+  const query = state.query.trim().toLowerCase();
+  return [...state.rows.values()].filter((row) =>
+    (state.filter === "all" || kind(row) === state.filter) &&
+    (!query || `${row.name} ${row.label}`.toLowerCase().includes(query)));
+}
+
+/** 有勾選就下載勾選的，否則下載目前畫面上顯示的。 */
+function targets() {
+  return state.picked.size ? [...state.picked] : visible().map((r) => r.name);
+}
+
+// ── 繪製 ──
+
+const CELL = { have: ["有", "已下載"], missing: ["缺", "缺少"], pending: ["–", "尚未到公布時間"] };
+function cell(row, index) {
+  const value = row.coverage[index];
+  const tried = kind(row) !== "new";
+  const [mark, label] = value === "missing" && !tried ? ["", "未下載"] : CELL[value];
+  const style = value === "missing" ? (tried ? "gap" : "none") : value;
+  return h("span", { className: `cell ${style}`, title: `${SLOTS[index]}：${label}`, "aria-label": label }, mark);
+}
+
+function rowNode(row) {
+  const [text, tone] = status(row);
+  return h("tr", {
+    className: `row${row.name === state.open ? " open" : ""}`,
+    onclick: (e) => { if (!e.target.closest(".pick")) openDetail(row.name); },
+  },
+    h("td", { className: "pick" }, h("input", {
+      type: "checkbox", checked: state.picked.has(row.name), "aria-label": `選取 ${row.name}`, id: `pick-${row.name}`,
+      onchange: (e) => { state.picked[e.target.checked ? "add" : "delete"](row.name); render(); },
+    })),
+    h("td", {}, h("button", { className: "name", id: `name-${row.name}` }, row.name, row.label && h("span", {}, row.label))),
+    ...SLOTS.map((_, i) => h("td", { className: "q" }, cell(row, i))),
+    h("td", { className: "n" }, row.files.length ? String(row.files.length) : ""),
+    h("td", {}, h("span", { className: `status ${tone}` }, text)));
+}
+
+function regionNode(region, rows) {
+  const names = rows.map((r) => r.name);
+  const count = names.filter((n) => state.picked.has(n)).length;
+  return h("tr", { className: "region" },
+    h("th", { className: "pick" }, h("input", {
+      type: "checkbox", checked: count === names.length, indeterminate: count > 0 && count < names.length,
+      "aria-label": `選取${region}全部公司`, id: `region-${region}`,
+      onchange: (e) => pick(names, e.target.checked),
+    })),
+    h("th", { colSpan: 7, colspan: 7, scope: "rowgroup" }, region, h("span", {}, `${rows.length} 家`)));
+}
+
+function pick(names, on) {
+  for (const name of names) state.picked[on ? "add" : "delete"](name);
+  render();
+}
+
+function render() {
+  const focus = document.activeElement?.id;
+  const rows = visible();
+  $("rows").replaceChildren(...REGIONS.flatMap((region) => {
+    const group = rows.filter((r) => r.region === region);
+    return group.length ? [regionNode(region, group), ...group.map(rowNode)] : [];
+  }));
+  $("empty").hidden = rows.length > 0;
+  $("empty").textContent = state.query ? `找不到「${state.query}」` : state.filter === "gap" ? "沒有缺漏" : "這裡沒有公司";
+  const shown = rows.filter((r) => state.picked.has(r.name)).length;
+  $("pickAll").checked = rows.length > 0 && shown === rows.length;
+  $("pickAll").indeterminate = shown > 0 && shown < rows.length;
+
+  const all = [...state.rows.values()];
+  $("filters").replaceChildren(...FILTERS.map(([key, text]) => h("button", {
+    id: `filter-${key}`, "aria-pressed": String(state.filter === key),
+    onclick: () => { state.filter = key; render(); },
+  }, text, h("b", {}, String(key === "all" ? all.length : all.filter((r) => kind(r) === key).length)))));
+
+  renderRun();
+  renderContact(all);
+  renderYear();
+  renderDetail();
+  if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
+}
+
+function renderRun() {
+  const run = state.run;
+  $("idle").hidden = Boolean(run);
+  $("running").hidden = !run;
+  const names = targets();
+  const picked = state.picked.size;
+  $("start").textContent = picked ? `下載選取的 ${picked} 家`
+    : names.length === state.rows.size ? `下載全部 ${names.length} 家` : `下載顯示的 ${names.length} 家`;
+  $("start").disabled = !names.length;
+  $("continuousText").textContent = `每 ${state.settings.interval_hours} 小時自動檢查`;
+  if (!run) return;
+  const resting = run.continuous && run.done >= run.total;
+  $("runText").textContent = run.stopping ? "正在停止…"
+    : run.paused ? `已暫停：${run.year} 年 ${run.done}/${run.total} 家`
+    : resting ? `已完成，${state.settings.interval_hours} 小時後再檢查`
+    : `${run.year} 年 ${run.done}/${run.total} 家，新增 ${run.files} 個檔案`;
+  $("runBar").value = run.total ? run.done / run.total : 0;
+  $("pause").textContent = run.paused ? "繼續" : "暫停";
+  $("pause").disabled = run.stopping || resting;
+  $("stop").disabled = run.stopping;
+}
+
+let contactDismissed = false;
+function renderContact(all) {
+  const count = all.filter((r) => r.sources[0] === "edgar").length;
+  $("contact").hidden = contactDismissed || Boolean(state.settings.sec_contact) || !count;
+  $("contactCount").textContent = `${count} 家公司`;
+}
+
+function renderYear() {
+  const latest = new Date().getFullYear();
+  if (!$("year").options.length)
+    for (let y = latest; y >= 2010; y--) $("year").append(h("option", { value: String(y) }, `${y} 年`));
+  $("year").value = String(state.year);
+  $("yearPrev").disabled = state.year <= 2010;
+  $("yearNext").disabled = state.year >= latest;
+}
+
+// ── 明細 ──
+
+const openDetail = guard(async (name) => {
+  const changed = state.open !== name;
+  state.open = name;
+  if (changed) state.log = [];
+  render();
+  const log = await api(`log?name=${encodeURIComponent(name)}`);
+  if (state.open === name) { state.log = log; showLog(); }
+});
+
+function closeDetail() {
+  const name = state.open;
+  state.open = null;
+  render();
+  if (name) $(`name-${name}`)?.focus();
+}
+
+function showLog() {
+  const box = $("log");
+  if (!box) return;
+  const follow = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+  box.textContent = state.log.join("\n") || "還沒有紀錄";
+  if (follow) box.scrollTop = box.scrollHeight;
+}
+
+function fileNode(row, file) {
+  const query = new URLSearchParams({ name: row.name, file: file.file, token });
+  const label = file.file.replace(`${row.name}_`, "");
+  return h("li", {},
+    h("a", { href: `/api/file?${query}`, target: "_blank", rel: "noreferrer", title: file.title || file.file }, label),
+    h("button", { "aria-label": `在資料夾中顯示 ${label}`, onclick: guard(() => api("reveal", { name: row.name, file: file.file })) }, "顯示位置"));
+}
+
+function renderDetail() {
+  const panel = $("detail");
+  const row = state.rows.get(state.open);
+  panel.hidden = !row;
+  if (!row) return panel.replaceChildren();
+  const logOpen = panel.querySelector("details")?.open;
+  const scroll = panel.scrollTop;
+  const busy = Boolean(state.run);
+  const retry = h("button", { id: "retry", disabled: busy, className: row.files.length && kind(row) === "done" ? "" : "primary",
+    onclick: guard(() => api("run", { names: [row.name], year: state.year })) },
+    kind(row) === "new" ? `下載 ${state.year} 年財報` : kind(row) === "done" ? "檢查新檔案" : "再試一次");
+  const site = row.home && h("a", { href: row.home, target: "_blank", rel: "noreferrer" }, "開啟官網");
+  const issue = !row.live && kind(row) === "gap" ? explain(row) : null;
+
+  const groups = [...SLOTS, "其他"].map((title, i) => [title, row.files.filter((f) => (f.period || 5) === i + 1)]);
+  panel.replaceChildren(...[
+    h("header", {}, h("h2", {}, row.name, row.label && h("small", {}, row.label)),
+      h("button", { className: "close", id: "closeDetail", "aria-label": "關閉明細", onclick: closeDetail }, "×")),
+    h("div", { className: "quarters" }, ...SLOTS.map((title, i) => h("div", {}, cell(row, i), title))),
+    issue ? h("div", { className: "issue" },
+      h("strong", {}, row.files.length && missing(row).length ? `缺 ${missing(row).join("、")}` : issue.short), h("p", {}, issue.text),
+      issue.contact ? h("button", { onclick: openSettings }, "填寫信箱") : null) : null,
+    h("div", { className: "buttons" }, retry,
+      row.files.length ? h("button", { onclick: guard(() => api("reveal", { name: row.name })) }, "開啟資料夾") : null,
+      row.region === "自訂" ? h("button", { onclick: guard(() => removeCompany(row.name)), disabled: busy }, "移除公司") : null),
+    ...groups.filter(([, files]) => files.length).flatMap(([title, files]) =>
+      [h("h3", {}, title), h("ul", { className: "files" }, ...files.map((f) => fileNode(row, f)))]),
+    h("p", { className: "meta" }, `來源：${row.sources.map((s) => SOURCES[s]).join(" → ")}　`, site),
+    row.last ? h("p", { className: "meta" }, `上次檢查：${row.last.time.replace("T", " ")}`) : null,
+    h("details", { open: logOpen }, h("summary", {}, "下載過程"),
+      row.last?.notes.length ? h("p", { className: "meta" }, row.last.notes.join("；")) : null, h("pre", { id: "log" })),
+  ].filter(Boolean));
+  panel.scrollTop = scroll;
+  showLog();
+}
+
+async function removeCompany(name) {
+  if (confirm(`從清單移除「${name}」？已下載的檔案會保留。`)) await api("company/remove", { name });
+}
+
+// ── 對話框 ──
+
+function resetAdd() {
+  $("addResult").hidden = true;
+  $("addAnyway").hidden = true;
+}
+
+const saveCompany = async () => {
+  await api("company/add", { name: $("addName").value, url: $("addUrl").value });
+  const name = $("addName").value.trim();
+  $("addDialog").close();
+  $("addForm").reset();
+  toast(`已加入 ${name}`);
+};
+
+$("addForm").onsubmit = async (e) => {
+  e.preventDefault();
+  resetAdd();
+  const button = $("addSubmit");
+  const box = $("addResult");
+  button.disabled = true;
+  button.textContent = "測試中…";
+  box.hidden = false;
+  box.className = "result";
+  box.textContent = "正在試著讀取這個網頁，最多約一分鐘。";
+  try {
+    const url = $("addUrl").value;
+    const result = await api("company/check", { url, year: state.year });
+    if (!$("addDialog").open || $("addUrl").value !== url) return;
+    if (result.count) return await saveCompany();
+    box.className = "result bad";
+    box.textContent = result.blocked ? "這個網站拒絕自動存取，加入後可能抓不到檔案。"
+      : `這個網頁上找不到 ${state.year} 年的財報。請確認網址，或換成列出財報檔案的那一頁。`;
+    $("addAnyway").hidden = false;
+  } catch (error) {
+    box.className = "result bad";
+    box.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "測試並加入";
+  }
+};
+$("addAnyway").onclick = guard(saveCompany);
+$("addUrl").oninput = resetAdd;
+
+const FIELDS = ["save_dir", "sec_contact", "workers", "interval_hours", "theme"];
+const CHECKS = ["reports_only", "all_sources"];
+function openSettings() {
+  for (const key of FIELDS) $(key).value = state.settings[key];
+  for (const key of CHECKS) $(key).checked = state.settings[key];
+  $("use_browser").checked = state.settings.browser !== "never";
+  $("settingsError").hidden = true;
+  $("settingsDialog").showModal();
+}
+$("settingsForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const changes = { browser: $("use_browser").checked ? "auto" : "never" };
+  for (const key of FIELDS) changes[key] = $(key).value;
+  for (const key of CHECKS) changes[key] = $(key).checked;
+  try {
+    await api("settings", changes);
+    $("settingsDialog").close();
+    toast(state.run ? "已儲存，下次下載時生效" : "已儲存");
+  } catch (error) {
+    $("settingsError").textContent = error.message;
+    $("settingsError").hidden = false;
+  }
+};
+$("pickFolder").onclick = guard(async () => {
+  $("pickFolder").disabled = true;
+  try {
+    const { path } = await api("pick_folder", {});
+    if (path) $("save_dir").value = path;
+  } finally { $("pickFolder").disabled = false; }
+});
+$("saveLog").onclick = () => { location.href = `/api/log_file?token=${encodeURIComponent(token)}`; };
+
+function showRelease(release) {
+  $("release").hidden = !release;
+  if (!release) return;
+  $("release").textContent = `有新版本 ${release[0]}`;
+  if (/^https:\/\/github\.com\//.test(release[1])) $("release").href = release[1];
+}
+
+// ── 事件 ──
+
+$("openSettings").onclick = openSettings;
+$("openAdd").onclick = () => { resetAdd(); $("addDialog").showModal(); };
+$("openRoot").onclick = guard(() => api("reveal", {}));
+for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => button.closest("dialog").close();
+$("contact").onsubmit = guard(async (e) => {
+  e.preventDefault();
+  await api("settings", { sec_contact: $("contactEmail").value });
+  toast("已儲存信箱");
+});
+$("contactLater").onclick = () => { contactDismissed = true; render(); };
+$("year").onchange = guard((e) => load(Number(e.target.value)));
+$("yearPrev").onclick = guard(() => load(state.year - 1));
+$("yearNext").onclick = guard(() => load(state.year + 1));
+$("search").oninput = (e) => { state.query = e.target.value; render(); };
+$("pickAll").onchange = (e) => pick(visible().map((r) => r.name), e.target.checked);
+$("start").onclick = guard(async () => {
+  await api("run", { names: targets(), year: state.year, continuous: $("continuous").checked });
+  state.picked.clear();
+});
+$("pause").onclick = guard(() => api("pause", { paused: !state.run?.paused }));
+$("stop").onclick = guard(() => api("stop", {}));
+addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog[open]")) return;
+  const typing = e.target.matches("input:not([type=checkbox]), select");
+  if (e.key === "/" && !typing) { e.preventDefault(); $("search").focus(); }
+  if (e.key === "Escape") {
+    if (e.target === $("search") && state.query) { $("search").value = state.query = ""; render(); }
+    else if (state.open) closeDetail();
+  }
+});
+
+// 財報通常隔年才齊全，年初時預設看前一年
+const now = new Date();
+guard(async () => { await load(now.getMonth() < 4 ? now.getFullYear() - 1 : now.getFullYear()); listen(); })();
+}
