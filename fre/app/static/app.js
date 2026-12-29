@@ -185,7 +185,7 @@ function targets() {
 const CELL = { have: ["✓", "已下載"], missing: ["缺", "缺少"], pending: ["待", "尚未到公布時間"], skip: ["免", "不適用"] };
 function cell(row, index) {
   const value = row.coverage[index];
-  const tried = kind(row) !== "new";
+  const tried = kind(row) !== "new" && !row.live; // 下載中還不能斷定缺少
   const [mark, label] = value === "missing" && !tried ? ["", "未下載"] : CELL[value];
   const style = value === "missing" ? (tried ? "gap" : "none") : value;
   return h("span", { className: `cell ${style}`, title: `${SLOTS[index]}：${label}`, role: "img", "aria-label": `${SLOTS[index]} ${label}` }, mark);
