@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "financial-report-extraction"
+description = "財報擷取系統：自動下載半導體與電子供應鏈公司的財務報告"
+readme = "README.md"
+requires-python = ">=3.11"
+dynamic = ["version"]
+dependencies = [
+  "requests>=2.31",
+  "beautifulsoup4>=4.12",
+  "playwright>=1.45",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+fre = "fre.cli:main"
+
+[project.gui-scripts]
+fre-app = "fre.app.main:main"
+
+[tool.setuptools]
+packages = ["fre", "fre.sources", "fre.app", "fre.app.static"]
+
+[tool.setuptools.package-data]
+fre = ["companies.toml"]
+"fre.app.static" = ["*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "fre.__version__" }
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["legacy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "BLE"]
+ignore = ["E501", "SIM105"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::SyntaxWarning"]
