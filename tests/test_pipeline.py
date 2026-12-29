@@ -10,8 +10,9 @@ from fre import http as fre_http
 from fre import runner
 from fre.config import Settings
 from fre.control import Control
+from fre.http import Http
 from fre.library import Library, document_key
-from fre.models import Company, Document, EventKind, SourceError, Status
+from fre.models import Company, Document, EventKind, Reason, SourceError, Status
 from fre.pipeline import build_filename
 from fre.sources import edgar, q4, twse
 
@@ -229,7 +230,8 @@ class FakeContext:
     def __init__(self, *payloads, contact="me@example.com"):
         self.settings = Settings(sec_contact=contact)
         queue = list(payloads)
-        self.http = type("H", (), {"get": lambda *_, **__: FakeResponse(queue.pop(0))})()
+        self.http = Http(Control())
+        self.http.get = lambda *_, **__: FakeResponse(queue.pop(0))
 
 
 def test_twse_listing():
@@ -243,9 +245,14 @@ def test_twse_listing():
     assert "合併財報" in doc.title
 
 
-def test_twse_block_page_is_reported():
-    with pytest.raises(SourceError, match="拒絕"):
-        twse.discover(FakeContext(b"FOR SECURITY REASONS, ..."), stock="2317")
+def test_twse_is_left_alone_after_refusing():
+    ctx = FakeContext(b"FOR SECURITY REASONS, ...")  # 只備一次回應，再發請求就會出錯
+    for stock in ("2317", "2382"):
+        with pytest.raises(SourceError, match="暫時限制") as error:
+            twse.discover(ctx, stock=stock)
+        assert error.value.reason is Reason.BUSY
+    with pytest.raises(SourceError, match="暫時限制"):
+        twse.resolve_ticket(ctx.http, "https://doc.twse.com.tw/x?step=9")
 
 
 def test_q4_feed_filters_year_and_type():

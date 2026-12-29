@@ -131,9 +131,11 @@ for (const type of ["pointerup", "pointercancel", "blur"])
 // ── 判讀 ──
 
 const missing = (row) => SLOTS.filter((_, i) => row.coverage[i] === "missing");
+// 狀態為 OK 代表已有來源完整下載，其他來源的失敗不影響結果
+const incomplete = (row) => row.last?.failed.length > 0 && row.last.status !== "OK";
 function kind(row) {
   if (!row.files.length && !row.last) return "new";
-  return missing(row).length || !row.files.length || row.last?.failed.length ? "gap" : "done";
+  return missing(row).length || !row.files.length || incomplete(row) ? "gap" : "done";
 }
 
 function status(row) {
@@ -151,7 +153,9 @@ function explain(row) {
     return { short: "需要 SEC 信箱", text: "這家公司主要靠美國 SEC 下載，填寫聯絡信箱後再試一次。", contact: true, code: "contact" };
   if (reasons.has("contact"))
     return { code: "retry", short: "可以重試了", text: "SEC 信箱已經填好，再試一次就能下載。" };
-  if (row.last?.failed.length)
+  if (reasons.has("busy"))
+    return { code: "busy", short: "證交所忙線", text: "證交所暫時限制查詢，通常過幾分鐘就會恢復。請晚點再試一次。" };
+  if (incomplete(row))
     return { code: "failed", short: "部分下載失敗", text: `有 ${row.last.failed.length} 個檔案沒有下載成功，通常再試一次就可以。` };
   if (reasons.has("blocked"))
     return { code: "blocked", short: "網站拒絕存取", text: "網站擋下了自動下載。可以晚點再試，或到官網下載後，把 PDF 拖進這裡。" };
@@ -312,6 +316,8 @@ function renderRun() {
     : run.paused ? `已暫停：${run.year} 年 ${run.done}/${run.total} 家`
     : resting ? `已完成，${state.settings.interval_hours} 小時後再檢查`
     : `${run.year} 年 ${run.done}/${run.total} 家，新增 ${run.files} 個檔案`;
+  const working = [...state.rows.values()].filter((r) => r.live === "working");
+  $("runNow").textContent = working.length ? `正在處理 ${working.map((r) => r.label || r.name).join("、")}` : "";
   $("runBar").value = run.total ? run.done / run.total : 0;
   $("pause").textContent = run.paused ? "繼續" : "暫停";
   $("pause").disabled = run.stopping || resting;
@@ -330,6 +336,7 @@ const ADVICE = {
   retry: ["SEC 信箱已填好", "再試一次"],
   failed: ["部分檔案沒下載成功", "再試一次"],
   network: ["連不上網站", "再試一次"],
+  busy: ["證交所暫時限制查詢，請晚點再試", "再試一次"],
   blocked: ["網站拒絕自動下載", ""],
   other: ["來源沒有提供完整財報", ""],
 };

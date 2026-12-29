@@ -55,7 +55,8 @@ kbd{position:absolute;right:9px;font:12px/1 inherit;font-family:inherit;border:1
 .actions{display:flex;align-items:center;gap:10px}
 .check{display:flex;align-items:center;gap:8px;cursor:pointer}
 .bar .check{color:var(--soft)}
-.progress{display:grid;gap:3px;width:250px;font-size:14px;font-variant-numeric:tabular-nums}
+#runNow{font-size:13px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.progress{display:grid;gap:3px;width:290px;font-size:14px;font-variant-numeric:tabular-nums}
 progress{width:100%;height:6px;border:0;border-radius:3px;overflow:hidden;background:var(--panel);accent-color:var(--accent)}
 progress::-webkit-progress-bar{background:var(--line)}
 progress::-webkit-progress-value{background:var(--accent);transition:width .3s}

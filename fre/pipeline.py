@@ -116,6 +116,7 @@ def process(ctx: Context, on_file: Callable[[str], None]) -> CompanyResult:
     if used:
         result.source = "+".join(used)
         result.status = Status.OK if complete else Status.PARTIAL
+    result.reasons = list(dict.fromkeys(result.reasons))
     return result
 
 
@@ -145,6 +146,7 @@ def _download_all(
                 continue
             except SourceError as exc:
                 failed.append(label)
+                result.reasons.append(exc.reason)
                 ctx.log(f"下載失敗：{label}（{exc}）")
                 continue
             result.downloaded.append(name)

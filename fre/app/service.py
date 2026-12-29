@@ -164,6 +164,7 @@ class Service:
 
     def start(self, names: Sequence[str], year: int, continuous: bool = False) -> None:
         companies = [self._company(n) for n in dict.fromkeys(names)]
+        companies.sort(key=lambda c: c.name not in self._prefs["favorites"])  # 常用的先下載
         if not companies:
             raise ValueError("請先選擇公司")
         if not 2000 <= year <= datetime.now().year + 1:

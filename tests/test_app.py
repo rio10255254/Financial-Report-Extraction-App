@@ -220,3 +220,14 @@ def test_preferences_survive_restart(app):
     state = Service().state(2024)
     assert state["prefs"]["filter"] == "fav" and state["prefs"]["welcomed"]
     assert [r["name"] for r in state["rows"] if r["favorite"]] == ["AMD"]
+
+
+def test_favorites_download_first(app, monkeypatch):
+    order = []
+    monkeypatch.setattr(
+        "fre.app.service.runner.run", lambda companies, *_, **__: order.extend(c.name for c in companies)
+    )
+    app.service.set_favorite("Samsung", True)
+    assert call(app, "run", {"names": ["HonHai", "AMD", "Samsung"], "year": 2024}).ok
+    time.sleep(0.2)
+    assert order == ["Samsung", "HonHai", "AMD"]

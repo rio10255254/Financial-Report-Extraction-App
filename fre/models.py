@@ -39,6 +39,7 @@ class Reason(StrEnum):
     """來源失敗的原因，介面據此告訴使用者下一步能做什麼。"""
 
     BLOCKED = "blocked"
+    BUSY = "busy"  # 暫時限制查詢，過一陣子會恢復
     CONTACT = "contact"
     NETWORK = "network"
     EMPTY = "empty"

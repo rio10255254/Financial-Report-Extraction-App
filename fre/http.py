@@ -34,6 +34,7 @@ class Http:
         self._local = threading.local()
         self._lock = threading.Lock()
         self._next_slot: dict[str, float] = {}
+        self._resting_until: dict[str, float] = {}
 
     @property
     def _session(self) -> requests.Session:
@@ -60,6 +61,13 @@ class Http:
             self._next_slot[host] = slot + MIN_INTERVAL.get(host, DEFAULT_INTERVAL)
         if slot > now:
             self.control.sleep(slot - now)
+
+    def rest(self, site: str, seconds: float) -> None:
+        """網站表示查詢過多時先停手；繼續請求只會延長限制。"""
+        self._resting_until[site] = time.monotonic() + seconds
+
+    def resting(self, site: str) -> bool:
+        return time.monotonic() < self._resting_until.get(site, 0.0)
 
     def get(self, url: str, **options) -> requests.Response:
         return self._request("GET", url, **options)

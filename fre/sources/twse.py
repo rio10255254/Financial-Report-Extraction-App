@@ -13,10 +13,16 @@ from ..models import Document, Reason, SourceError
 ENDPOINT = "https://doc.twse.com.tw/server-java/t57sb01"
 
 
-def _decode(content: bytes) -> str:
-    if b"FOR SECURITY REASONS" in content:
-        raise SourceError("證交所暫時拒絕存取（查詢過於頻繁或 IP 受限），請稍後再試", Reason.BLOCKED)
-    return content.decode("big5", "replace")
+REST_SECONDS = 300
+
+
+def _query(http, method: str, **options) -> str:
+    if not http.resting(ENDPOINT):
+        response = getattr(http, method)(ENDPOINT, **options)
+        if b"FOR SECURITY REASONS" not in response.content:
+            return response.content.decode("big5", "replace")
+        http.rest(ENDPOINT, REST_SECONDS)
+    raise SourceError("證交所暫時限制查詢，請過幾分鐘再試", Reason.BUSY)
 
 
 def parse_listing(html: str, stock: str) -> list[Document]:
@@ -32,19 +38,20 @@ def parse_listing(html: str, stock: str) -> list[Document]:
 
 
 def discover(ctx, *, stock: str) -> list[Document]:
-    response = ctx.http.get(
-        ENDPOINT,
+    html = _query(
+        ctx.http,
+        "get",
         params={
             "step": 1, "colorchg": 1, "co_id": stock, "year": ctx.year - MINGUO_OFFSET, "seamon": "", "mtype": "A",
         },
     )  # fmt: skip
-    return parse_listing(_decode(response.content), stock)
+    return parse_listing(html, stock)
 
 
 def resolve_ticket(http, ticket_url: str) -> str:
     """證交所不提供固定網址，每次下載前要先換取臨時連結。"""
-    response = http.post(ENDPOINT, data=dict(parse_qsl(urlsplit(ticket_url).query)))
-    match = re.search(r"""href=['"]([^'"]+\.pdf)['"]""", _decode(response.content), re.I)
+    html = _query(http, "post", data=dict(parse_qsl(urlsplit(ticket_url).query)))
+    match = re.search(r"""href=['"]([^'"]+\.pdf)['"]""", html, re.I)
     if not match:
         raise SourceError("證交所未提供下載連結")
     return urljoin(ENDPOINT, match[1])
