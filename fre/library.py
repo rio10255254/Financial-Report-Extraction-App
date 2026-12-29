@@ -86,6 +86,44 @@ class Library:
             "source": source,
             "saved": datetime.now().isoformat(timespec="seconds"),
         }
+        self._save()
+
+    def add_file(self, source: Path, filename: str, year: int, period: int | None) -> dict:
+        """收下使用者自行下載的 PDF（source 會被移走）；沒指定季別時由檔名判斷。"""
+        with source.open("rb") as stream:
+            if b"%PDF" not in stream.read(1024):
+                raise ValueError(f"{filename} 不是 PDF 檔")
+            stream.seek(0)
+            digest = hashlib.file_digest(stream, "sha1").hexdigest()
+        key = f"manual:{digest}"
+        name = sanitize(filename)
+        if not name.startswith(f"{self.folder.name}_"):
+            name = f"{self.folder.name}_{name}"
+        if known := self._entries.get(key):
+            name = known["file"]
+        elif (self.folder / name).exists():
+            name = f"{Path(name).stem}_{digest[:6]}.pdf"
+        source.replace(self.folder / name)
+        self._entries[key] = {
+            "file": name,
+            "title": "",
+            "year": year,
+            "period": period or period_of(filename),
+            "source": "manual",
+            "saved": datetime.now().isoformat(timespec="seconds"),
+        }
+        self._save()
+        return self._entries[key]
+
+    def set_period(self, name: str, period: int | None) -> None:
+        entry = next((e for e in self._entries.values() if e["file"] == name), None)
+        if entry is None:
+            raise ValueError("找不到這個檔案")
+        entry["period"] = period
+        entry.setdefault("saved", "")  # 避免下次檢查時又被自動判斷蓋掉
+        self._save()
+
+    def _save(self) -> None:
         temp = self._path.with_suffix(".tmp")
         temp.write_text(json.dumps(self._entries, ensure_ascii=False, indent=1), "utf-8")
         temp.replace(self._path)

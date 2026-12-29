@@ -161,3 +161,62 @@ def test_damaged_settings_are_set_aside(tmp_path):
     (config.APP_DIR / "settings.json").write_text("{broken", "utf-8")
     assert _start_service().settings == config.Settings()
     assert (config.APP_DIR / "settings.broken").read_text("utf-8") == "{broken"
+
+
+def upload(app, content, **query):
+    url = f"http://127.0.0.1:{app.server_port}/api/file/add"
+    params = {"name": "AMD", "file": "Q2 report.pdf", "year": 2024, **query}
+    return requests.post(url, params=params, data=content, headers={"X-Token": app.token}, timeout=5)
+
+
+def test_manual_file_fills_gap(app):
+    assert upload(app, b"%PDF-1").json()["period"] == 2
+    assert upload(app, b"%PDF-2", file="scan.pdf", period=3).json()["period"] == 3
+    row = rows(app)["AMD"]
+    assert row["coverage"] == ["missing", "have", "have", "missing"]
+    assert upload(app, b"%PDF-1").ok  # 同一份再加一次不會重複
+    assert len(rows(app)["AMD"]["files"]) == 2
+
+
+def test_manual_file_is_checked(app, tmp_path):
+    assert upload(app, b"<html>").status_code == 400
+    assert upload(app, b"%PDF", name="Nobody").status_code == 400
+    assert upload(app, b"%PDF", period=9).status_code == 400
+    assert upload(app, b"%PDF", file="../../evil.pdf").ok
+    saved = [p for p in tmp_path.rglob("*") if p.is_file() and p.read_bytes() == b"%PDF"]
+    assert [p.parent.name for p in saved] == ["AMD"]
+    assert not list(tmp_path.rglob(".upload-*"))
+
+
+def test_period_can_be_corrected_and_stays(app):
+    path = save(app)
+    assert call(app, "file/period", {"name": "AMD", "file": path.name, "period": 3}).ok
+    library = app.service._library("AMD")
+    library.enrich(Document(f"https://x.com/{path.name}"), 2024, "web")
+    assert rows(app)["AMD"]["coverage"] == ["missing", "missing", "have", "missing"]
+    assert call(app, "file/period", {"name": "AMD", "file": path.name, "period": None}).ok
+    assert "have" not in rows(app)["AMD"]["coverage"]
+
+
+def test_files_are_locked_while_downloading(app):
+    path = save(app)
+    app.service._live = {"AMD": "working"}
+    assert call(app, "file/period", {"name": "AMD", "file": path.name, "period": 3}).status_code == 400
+
+
+def test_skipped_quarters_apply_to_every_year(app):
+    save(app)
+    assert call(app, "company/skip", {"name": "AMD", "slots": [1, 3]}).ok
+    assert rows(app)["AMD"]["coverage"] == ["have", "missing", "skip", "missing"]
+    assert rows(app, 2023)["AMD"]["coverage"] == ["skip", "missing", "skip", "missing"]
+    assert call(app, "company/skip", {"name": "AMD", "slots": [7]}).status_code == 400
+
+
+def test_preferences_survive_restart(app):
+    assert call(app, "company/favorite", {"name": "AMD", "on": True}).ok
+    assert call(app, "prefs", {"filter": "fav"}).ok
+    for bad in ({"skip": {}}, {"favorites": ["Nobody"]}, {"welcomed": "yes"}, {"x": 1}):
+        assert call(app, "prefs", bad).status_code == 400
+    state = Service().state(2024)
+    assert state["prefs"]["filter"] == "fav" and state["prefs"]["welcomed"]
+    assert [r["name"] for r in state["rows"] if r["favorite"]] == ["AMD"]

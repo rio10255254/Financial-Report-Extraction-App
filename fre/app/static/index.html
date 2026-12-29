@@ -8,7 +8,18 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+<svg hidden>
+  <symbol id="i-folder" viewBox="0 0 20 20"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l2 2H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></symbol>
+  <symbol id="i-star" viewBox="0 0 20 20"><path d="m10 2.8 2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 8.1l5-.7z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 20 20"><path d="M5 10h.01M10 10h.01M15 10h.01" stroke-width="2.6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+  <symbol id="i-down" viewBox="0 0 20 20"><path d="M10 3v9M6 8.5l4 4 4-4M4 16.5h12"/></symbol>
+  <symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 4 4"/></symbol>
+</svg>
 <header class="top">
+  <img src="/icon.svg" alt="" width="28" height="28">
   <h1>財報擷取</h1>
   <div class="year" role="group" aria-label="年份">
     <button id="yearPrev" aria-label="前一年">‹</button>
@@ -17,9 +28,9 @@
   </div>
   <div class="grow"></div>
   <div class="tools">
-  <button id="openRoot">開啟資料夾</button>
-  <button id="openAdd">加入公司</button>
-  <button id="openSettings">設定</button>
+  <button id="openRoot"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>開啟資料夾</button>
+  <button id="openAdd"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>加入公司</button>
+  <button id="openSettings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg>設定</button>
   </div>
 </header>
 
@@ -35,12 +46,12 @@
 
 <section class="bar" aria-label="篩選與下載">
   <div id="filters" class="filters" role="group" aria-label="篩選"></div>
-  <input id="search" type="search" placeholder="搜尋公司（按 / ）" aria-label="搜尋公司">
+  <label class="find"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" placeholder="搜尋公司" aria-label="搜尋公司，快捷鍵 /"><kbd>/</kbd></label>
   <div class="grow"></div>
   <div id="idle" class="actions">
     <label class="check"><input type="checkbox" id="continuous"><span id="continuousText"></span></label>
     <button id="clear" hidden>取消選取</button>
-    <button id="start" class="primary"></button>
+    <button id="start" class="primary"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><span id="startText"></span></button>
   </div>
   <div id="running" class="actions" hidden>
     <div class="progress"><span id="runText" aria-live="polite"></span><progress id="runBar" max="1" value="0" aria-label="下載進度"></progress></div>
@@ -49,13 +60,15 @@
   </div>
 </section>
 
+<section id="report" aria-labelledby="reportTitle" hidden></section>
+
 <main>
   <div class="list" id="list">
     <table>
       <thead><tr>
         <th class="pick"><input type="checkbox" id="pickAll" aria-label="選取顯示的所有公司"></th>
         <th class="c">公司</th><th class="q">Q1</th><th class="q">Q2</th><th class="q">Q3</th><th class="q">全年</th>
-        <th class="n">檔案</th><th class="s">狀態</th>
+        <th class="n">檔案</th><th class="s">狀態</th><th class="t">上次檢查</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
@@ -66,6 +79,23 @@
 </main>
 
 <div id="toast" role="status" aria-live="polite" popover="manual"></div>
+
+<div id="menu" role="menu" popover></div>
+<input id="fileInput" type="file" accept=".pdf,application/pdf" multiple hidden>
+
+<dialog id="welcomeDialog" aria-labelledby="welcomeTitle">
+  <form id="welcomeForm">
+    <h2 id="welcomeTitle">開始之前</h2>
+    <fieldset><legend>要追蹤哪些公司？</legend><div id="regions" class="regions"></div>
+      <small>之後隨時可以用星號調整常用清單。</small></fieldset>
+    <label>財報存在哪裡
+      <span class="joined"><input id="welcomeDir" required autocomplete="off"><button type="button" data-pick="welcomeDir">瀏覽</button></span></label>
+    <label id="welcomeSec">SEC 聯絡信箱（選填）<input id="welcomeEmail" type="email" autocomplete="email" placeholder="you@example.com">
+      <small>美國證管會要求下載者提供信箱，沒有填會少掉 12 家公司的主要來源。只會送給 sec.gov。</small></label>
+    <p id="welcomeError" class="error" role="alert" hidden></p>
+    <footer><button type="button" id="welcomeSkip">略過</button><button class="primary">開始使用</button></footer>
+  </form>
+</dialog>
 
 <dialog id="removeDialog" aria-labelledby="removeTitle">
   <h2 id="removeTitle"></h2>
@@ -92,7 +122,7 @@
   <form id="settingsForm">
     <h2 id="setTitle">設定</h2>
     <label>存檔資料夾
-      <span class="joined"><input id="save_dir" required autocomplete="off"><button type="button" id="pickFolder">瀏覽</button></span>
+      <span class="joined"><input id="save_dir" required autocomplete="off"><button type="button" data-pick="save_dir">瀏覽</button></span>
       <small>更改後，舊資料夾裡的檔案不會移動。</small></label>
     <label>SEC 聯絡信箱<input id="sec_contact" type="email" autocomplete="email" placeholder="you@example.com">
       <small>下載美國證管會文件時必填，只會送給 sec.gov。</small></label>

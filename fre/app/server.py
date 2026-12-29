@@ -24,6 +24,7 @@ HEARTBEAT = 5.0
 IDLE_EXIT = 12.0
 STARTUP_GRACE = 90.0  # 冷開機時瀏覽器可能很慢
 MAX_BODY = 64 * 1024
+MAX_UPLOAD = 200 * 1024 * 1024
 # 不用 mimetypes：Windows 登錄檔可能把 .js 對應成純文字，瀏覽器會拒絕執行
 _STATIC = {
     "/": ("index.html", "text/html"),
@@ -210,6 +211,49 @@ class Handler(BaseHTTPRequestHandler):
     def post_company_remove(self) -> None:
         self.server.service.remove_company(str(self._body().get("name", "")))
         self._done()
+
+    def post_prefs(self) -> None:
+        self.server.service.update_prefs(self._body())
+        self._done()
+
+    def post_company_favorite(self) -> None:
+        data = self._body()
+        self.server.service.set_favorite(str(data.get("name", "")), data.get("on") is True)
+        self._done()
+
+    def post_company_skip(self) -> None:
+        data = self._body()
+        self.server.service.set_skipped(str(data.get("name", "")), data.get("slots"))
+        self._done()
+
+    def post_file_period(self) -> None:
+        data = self._body()
+        self.server.service.set_period(str(data.get("name", "")), str(data.get("file", "")), data.get("period"))
+        self._done()
+
+    def post_file_add(self) -> None:
+        """內容就是檔案本身；檔名等資訊放在網址參數。"""
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= MAX_UPLOAD:
+            raise ValueError("檔案是空的，或超過 200 MB")
+
+        def chunks():
+            left = length
+            while left and (chunk := self.rfile.read(min(left, 1 << 16))):
+                left -= len(chunk)
+                yield chunk
+            if left:
+                raise ValueError("檔案沒有傳完，請再試一次")
+
+        query = self.query
+        entry = self.server.service.add_file(
+            query.get("name", ""),
+            query.get("file", "檔案.pdf"),
+            self._year(query.get("year")),
+            query.get("period"),
+            chunks(),
+        )
+        self._json({"file": entry["file"], "period": entry["period"]})
 
     def post_reveal(self) -> None:
         data, service = self._body(), self.server.service

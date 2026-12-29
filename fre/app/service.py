@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import queue
 import threading
+import uuid
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
@@ -15,12 +16,21 @@ from .. import __version__, config, runner, updates
 from ..browser import BrowserPool
 from ..control import Control
 from ..http import Http
-from ..library import Library, coverage
+from ..library import SLOTS, Library, coverage
 from ..models import Company, Event, EventKind, Reason, SourceError, Status
 from ..pipeline import find_reports
 from ..sources import Context
 
 LOG_LIMIT = 400
+_DEFAULT_PREFS = {"favorites": [], "skip": {}, "welcomed": False, "contact_later": False, "filter": "all"}
+
+
+def _checked_period(value: object) -> int | None:
+    if value in (None, "", "0", 0):
+        return None
+    if str(value) not in {str(s) for s in SLOTS}:
+        raise ValueError("季別不正確")
+    return int(str(value))
 
 
 def _region(company: Company) -> str:
@@ -38,6 +48,7 @@ def _homepage(company: Company, year: int) -> str:
 class Service:
     def __init__(self) -> None:
         self.settings = config.Settings.load()
+        self._prefs = self._load_prefs()
         self._lock = threading.RLock()
         self._subscribers: set[queue.SimpleQueue] = set()
         self._logs: dict[str, deque[str]] = {}
@@ -92,7 +103,10 @@ class Service:
             raise ValueError(f"找不到公司：{name}") from None
 
     def row(self, company: Company, year: int) -> dict:
-        files = self._library(company.name).files(year)
+        library = self._library(company.name)
+        files = library.files(year)
+        this_year = datetime.now().year
+        years = sorted({*range(this_year - 4, this_year + 1), year})
         with self._lock:
             last = self._history.get(str(year), {}).get(company.name)
             live = self._live.get(company.name, "") if self._run and self._run["year"] == year else ""
@@ -102,11 +116,21 @@ class Service:
             "region": _region(company),
             "home": _homepage(company, year),
             "sources": [s["type"] for s in company.sources],
-            "coverage": coverage(files, year),
+            "coverage": self._coverage(company.name, files, year),
+            "years": [[y, self._coverage(company.name, library.files(y), y)] for y in years],
+            "favorite": company.name in self._prefs["favorites"],
             "files": files,
             "last": last,
             "live": live,
         }
+
+    def _coverage(self, name: str, files: list[dict], year: int) -> list[str]:
+        """使用者標為不適用的季別不算缺漏；有檔案時仍顯示已有。"""
+        skipped = self._prefs["skip"].get(name, [])
+        return [
+            "skip" if slot in skipped and value != "have" else value
+            for slot, value in enumerate(coverage(files, year), 1)
+        ]
 
     def state(self, year: int) -> dict:
         return {
@@ -115,6 +139,7 @@ class Service:
             "rows": [self.row(c, year) for c in self._companies.values()],
             "run": self.run_state(),
             "settings": asdict(self.settings),
+            "prefs": {k: self._prefs[k] for k in ("welcomed", "contact_later", "filter")},
             "release": self.release,
         }
 
@@ -150,7 +175,7 @@ class Service:
             self._live = {c.name: "waiting" for c in companies}
             self._run = {
                 "year": year, "total": len(companies), "done": 0, "files": 0,
-                "continuous": continuous, "stopping": False,
+                "continuous": continuous, "stopping": False, "names": [c.name for c in companies],
             }  # fmt: skip
             for company in companies:
                 self._logs.pop(company.name, None)
@@ -204,7 +229,7 @@ class Service:
             self._publish("log", name=name, line=line)
             return
         if event.kind is EventKind.DONE:
-            self._publish("done", files=run["files"], stopped=run["stopping"])
+            self._publish("done", files=run["files"], stopped=run["stopping"], names=run["names"], year=year)
         elif name in self._companies:
             self._publish("rows", year=year, rows=[self.row(self._companies[name], year)])
         self._publish("run", run=self.run_state())
@@ -233,6 +258,74 @@ class Service:
             "time": datetime.now().isoformat(timespec="minutes"),
         }
         config.write_json(self._history_path(), self._history)
+
+    # ── 偏好與檔案整理 ──
+
+    @staticmethod
+    def _prefs_path() -> Path:
+        return config.APP_DIR / "prefs.json"
+
+    def _load_prefs(self) -> dict:
+        prefs = {**_DEFAULT_PREFS, "welcomed": (config.APP_DIR / "settings.json").exists()}
+        try:
+            saved = json.loads(self._prefs_path().read_text("utf-8"))
+            prefs.update({k: v for k, v in saved.items() if type(v) is type(_DEFAULT_PREFS.get(k))})
+        except (OSError, ValueError, AttributeError):
+            pass
+        return prefs
+
+    def update_prefs(self, changes: dict) -> None:
+        for key, value in changes.items():
+            if key == "skip" or type(value) is not type(_DEFAULT_PREFS.get(key)):
+                raise ValueError(f"沒有這個偏好：{key}")
+        if "favorites" in changes:
+            changes = {**changes, "favorites": [self._company(str(n)).name for n in changes["favorites"]]}
+        self._store_prefs({**self._prefs, **changes})
+
+    def set_favorite(self, name: str, on: bool) -> None:
+        name = self._company(name).name
+        others = [n for n in self._prefs["favorites"] if n != name]
+        self._store_prefs({**self._prefs, "favorites": [*others, name] if on else others})
+        self._publish("reload")
+
+    def set_skipped(self, name: str, slots: list) -> None:
+        name = self._company(name).name
+        if not isinstance(slots, list) or any(s not in SLOTS for s in slots):
+            raise ValueError("季別不正確")
+        self._store_prefs({**self._prefs, "skip": {**self._prefs["skip"], name: sorted(set(slots))}})
+        self._publish("reload")
+
+    def _store_prefs(self, prefs: dict) -> None:
+        with self._lock:
+            self._prefs = prefs
+            config.write_json(self._prefs_path(), prefs)
+
+    def _editable(self, name: str) -> Library:
+        """下載中的公司正由另一個執行緒寫入紀錄，此時修改會被蓋掉。"""
+        name = self._company(name).name
+        with self._lock:
+            if name in self._live:
+                raise ValueError("這家公司正在下載，完成後再整理檔案")
+        return self._library(name)
+
+    def set_period(self, name: str, filename: str, period: object) -> None:
+        self._editable(name).set_period(filename, _checked_period(period))
+        self._publish("reload")
+
+    def add_file(self, name: str, filename: str, year: int, period: object, chunks: Iterable[bytes]) -> dict:
+        library = self._editable(name)
+        slot = _checked_period(period)
+        library.folder.mkdir(parents=True, exist_ok=True)
+        temp = library.folder / f".upload-{uuid.uuid4().hex}"
+        try:
+            with temp.open("wb") as stream:
+                for chunk in chunks:
+                    stream.write(chunk)
+            entry = library.add_file(temp, filename, year, slot)
+        finally:
+            temp.unlink(missing_ok=True)
+        self._publish("reload")
+        return entry
 
     # ── 公司與設定 ──
 

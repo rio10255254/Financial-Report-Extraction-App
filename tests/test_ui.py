@@ -154,3 +154,66 @@ def test_nothing_overflows_or_overlaps(page, width):
         || r.lastChild.getBoundingClientRect().right > innerWidth + 1).length"""
     )
     assert overlaps == 0
+
+
+def test_report_groups_problems_with_next_step(page):
+    page.check("#pick-Broadcom")
+    page.check("#pick-TI")
+    page.click("#start")
+    page.wait_for_selector("#report .todo")
+    assert "2 家需要 SEC 信箱" in page.inner_text("#report")
+    page.click("#report .todo >> text=填寫信箱")
+    page.fill("#sec_contact", "someone@example.com")
+    page.click("#settingsForm button.primary")
+    page.wait_for_selector("#report >> text=SEC 信箱已填好")
+    page.click("#closeReport")
+    assert page.is_hidden("#report")
+
+
+def test_add_file_correct_period_and_undo(page, tmp_path):
+    page.click("#name-HonHai")
+    report = tmp_path / "scan.pdf"
+    report.write_bytes(b"%PDF-1.7 manual")
+    page.click("#quarter-2")
+    with page.expect_file_chooser() as chooser:
+        page.click("#menu >> text=加入 Q3 的檔案")
+    chooser.value.set_files(report)
+    page.wait_for_selector("#detail #slot-3")
+    page.click("#slot-3 + ul button")
+    page.click("#menu >> text=全年")
+    page.wait_for_selector("#detail #slot-4")
+    page.click("#toast >> text=復原")
+    page.wait_for_selector("#detail #slot-3")
+    page.click("#skipAll")
+    page.wait_for_selector("#detail .issue", state="detached")
+    assert page.locator("#detail .cell.skip").count() == 1
+
+
+def test_favorites_filter(page):
+    page.click("#star-Asus")
+    page.wait_for_selector("#star-Asus[aria-pressed=true]")
+    page.click("#filter-fav")
+    assert page.locator(".row").count() == 1
+    assert page.inner_text("#start") == "下載顯示的 1 家"
+
+
+def test_first_run_sets_up_companies(browser, tmp_path):
+    server = Server(Service())
+    server.service.settings.save_dir = str(tmp_path / "files")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    page = browser.new_page()
+    page.set_default_timeout(8000)
+    page.goto(server.url)
+    page.wait_for_selector("#welcomeDialog[open]")
+    page.uncheck("#regions input[value=美股]")
+    page.uncheck("#regions input[value=其他地區]")
+    page.click("#welcomeForm .primary")
+    page.wait_for_selector("#welcomeDialog", state="hidden")
+    page.wait_for_selector("#start:has-text('下載顯示的 19 家')")
+    page.reload()
+    page.wait_for_selector("#filter-fav[aria-pressed=true]")
+    assert page.is_hidden("#welcomeDialog") and page.is_hidden("#contact")
+    page.close()
+    server.closing.set()
+    server.shutdown()
+    server.server_close()
